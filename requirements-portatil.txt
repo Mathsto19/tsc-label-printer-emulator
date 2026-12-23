@@ -2,6 +2,6 @@
 reportlab==4.4.3
 Pillow==12.0.0
 qrcode==8.2
-PyMuPDF==1.26.6
+PyMuPDF==1.26.7
 charset-normalizer==3.4.4
 colorama==0.4.6
