@@ -427,8 +427,13 @@ def _label_regions(label: Label) -> list[tuple[float, float]]:
     return [(0, label.width_mm)]
 
 
-def _label_start(label: Label) -> float:
-    # Nas etiquetas grandes o papel começa em X=70 dots (alinhamento conferido na TSC).
+# Margem visual entre a borda da etiqueta grande e o início do conteúdo (X=70).
+# Aproximada pelo resultado impresso; ajuste aqui se medir outro valor.
+LARGE_LABEL_MARGIN_MM = 3.0
+
+
+def _content_start(label: Label) -> float:
+    # Nas etiquetas grandes o conteúdo alinhado na TSC começa em X=70 dots.
     if label.dpi == 203 and abs(label.width_mm - 103) < .01 and abs(label.height_mm - 40) < .01:
         return 70 / 8
     return 0
@@ -436,8 +441,9 @@ def _label_start(label: Label) -> float:
 
 def _visible_regions(label: Label) -> list[tuple[float, float]]:
     """Etiquetas como aparecem na prévia; o PDF de impressão usa _label_regions."""
-    start = _label_start(label)
-    if start:
+    content = _content_start(label)
+    if content:
+        start = content - LARGE_LABEL_MARGIN_MM
         return [(start, label.width_mm - start)]
     return _label_regions(label)
 
@@ -531,9 +537,9 @@ def _inspect_label(label, profile, font, page):
             if not any(left >= start - .001 and right <= start + width + .001
                        for start, width in _label_regions(label)):
                 issues.add(prefix + ": caixa TSPL atravessa a borda ou o vão entre etiquetas.")
-            start = _label_start(label)
+            start = _content_start(label)
             if start and left < start - .001:
-                issues.add(prefix + ": começa antes da borda da etiqueta (X=70, 8,75 mm); risco de corte na TSC.")
+                issues.add(prefix + ": começa antes da posição alinhada (X=70, 8,75 mm); risco de corte na TSC.")
         except (ValueError, IndexError, TypeError):
             issues.add(f"Página {page}: não foi possível validar os limites de {name}.")
     return issues

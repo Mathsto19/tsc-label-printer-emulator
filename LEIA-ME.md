@@ -34,9 +34,10 @@ excessiva de texto.
   nao ASCII sao mostrados como celulas vazias e geram aviso, de forma conservadora
   para a TTP-245C usada no caso reportado. Nao ha substituicao automatica por acentos
   disponiveis no Windows.
-- Nas etiquetas **103 x 40 mm** (203 dpi), a previa desenha a etiqueta a partir de
-  **X=70 / 8,75 mm**, sem linha de marcacao. Conteudo antes dessa posicao aparece
-  cortado na previa e gera aviso. O **PDF para imprimir** nao muda.
+- Nas etiquetas **103 x 40 mm** (203 dpi), o conteudo alinhado comeca em
+  **X=70 / 8,75 mm** e a previa desenha a borda da etiqueta 3 mm antes, sem linha
+  de marcacao. Essa margem e aproximada. Conteudo antes de X=70 gera aviso, e o
+  que passar da borda aparece cortado na previa. O **PDF para imprimir** nao muda.
 - O painel informa quando o alinhamento fisico ainda nao foi medido. Um desvio X/Y
   medido pode ser salvo em `perfil-impressora.json`; somente a simulacao muda.
   Valores negativos movem para esquerda/cima, positivos para direita/baixo. O perfil
@@ -117,7 +118,7 @@ Novas impressoes mostram as medidas do papel no painel.
 Uma faixa de **103 x 30 mm** contem duas etiquetas de **50 x 30 mm** e o vao
 de **3 mm** entre elas; a pagina inteira nao corresponde a uma unica etiqueta.
 Os layouts de ficha/lote com `SIZE 103 mm,40 mm` continuam com **103 x 40 mm**.
-Nas imagens da previa, a faixa antes de X=70 nao aparece. Nenhum conteudo e redimensionado.
+Nas imagens da previa, a faixa antes da borda da etiqueta nao aparece. Nenhum conteudo e redimensionado.
 
 O painel oferece duas versoes do mesmo trabalho:
 
