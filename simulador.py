@@ -224,7 +224,7 @@ def main():
     print(f"Painel: {url}")
     print(f"Resolução de interpretação: {args.dpi} DPI")
     print(f"Perfil: {profile.model} - {dots_per_mm(args.dpi):g} dots/mm")
-    print("Alinhamento físico: " + ("calibrado" if profile.calibrated else "não medido; veja a referência de margem no painel"))
+    print("Alinhamento físico: " + ("calibrado" if profile.calibrated else "não medido"))
     print(f"Arquivos PDF e PRN: {OUT}")
     print("Mantenha esta janela aberta enquanto estiver imprimindo.")
     print("Pressione Ctrl+C para encerrar.")

@@ -230,7 +230,7 @@ class TestesDeConversao(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             old = Path(tmp) / "original.pdf"
             _, warnings = convert(original.encode("utf-8"), old)
-            self.assertTrue(any("margem de segurança" in warning for warning in warnings))
+            self.assertTrue(any("antes da borda da etiqueta" in warning for warning in warnings))
             self.assertTrue(any("UTF-8" in warning for warning in warnings))
             fixed = original.replace("TEXT 24,", "TEXT 70,").replace("CÓDIGO", "CODIGO").replace("INSTITUIÇÃO", "INSTITUICAO")
             _, warnings = convert(fixed.encode("utf-8"), Path(tmp) / "corrigida.pdf")
@@ -241,12 +241,36 @@ class TestesDeConversao(unittest.TestCase):
             self.assertIn("Teste &lt;corte&gt;", viewer)
             self.assertNotIn("{{", viewer)
 
+    def test_etiqueta_grande_comeca_em_x70_sem_linha_e_impressao_nao_muda(self):
+        raw = b'SIZE 103 mm,40 mm\nCLS\nBAR 24,40,100,16\nPRINT 1\n'
+        with tempfile.TemporaryDirectory() as tmp:
+            pdf, clean = Path(tmp) / "grande.pdf", Path(tmp) / "limpo.pdf"
+            parsed = interpret(raw)
+            render_pdf(parsed, pdf)
+            render_pdf(parsed, clean, show_stock=False)
+            dot = 72 / 25.4 / 8
+            with pymupdf.open(pdf) as doc:
+                drawings = doc[0].get_drawings()
+                self.assertEqual(len(drawings), 2)  # contorno e BAR, sem linha
+                self.assertAlmostEqual(drawings[0]["rect"].x0, 70 * dot + .2, places=2)
+                pix = doc[0].get_pixmap(dpi=203, alpha=True)
+                self.assertEqual(pix.pixel(40, 48)[3], 0)
+                self.assertEqual(pix.pixel(90, 48), (0, 0, 0, 255))
+            with pymupdf.open(clean) as doc:
+                self.assertEqual(doc[0].get_pixmap(dpi=203, alpha=True).pixel(40, 48), (0, 0, 0, 255))
+            result = render_previews(parsed, pdf)
+            for name in (result["previas"][0]["png"], result["previas"][0]["etiquetas"][0]["png"]):
+                with Image.open(Path(tmp) / name) as im:
+                    self.assertAlmostEqual(im.width / im.height, 94.25 / 40, places=2)
+            self.assertNotIn("linha vermelha", (Path(tmp) / result["visualizacao"]).read_text(encoding="utf-8"))
+
     def test_recorte_real_no_vao_e_aviso_de_corte_fora_do_papel(self):
         raw = b'SIZE 103 mm,30 mm\nCLS\nBAR -8,0,840,300\nPRINT 1\n'
         with tempfile.TemporaryDirectory() as tmp:
             pdf = Path(tmp) / "cortado.pdf"
             _, warnings = convert(raw, pdf)
             self.assertTrue(any("caixa TSPL ultrapassa" in warning for warning in warnings))
+            self.assertFalse(any("X=70" in warning for warning in warnings))
             with pymupdf.open(pdf) as doc:
                 pix = doc[0].get_pixmap(dpi=203, alpha=True)
                 gap_x = round(51.5 * 203 / 25.4)

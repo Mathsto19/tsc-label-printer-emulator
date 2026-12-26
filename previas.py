@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pymupdf
 
-from tspl_pdf import Conversion, _label_regions, _lote_guide
+from tspl_pdf import Conversion, _visible_regions
 from perfil import dots_per_mm
 
 
@@ -39,17 +39,20 @@ def render_previews(conversion: Conversion, pdf_path: Path, *, warnings=None):
     with pymupdf.open(str(pdf_path)) as doc, pymupdf.open() as individuals:
         for index, (page, label) in enumerate(zip(doc, conversion.labels), 1):
             prefix = pdf_path.with_name(f"{pdf_path.stem}_p{index}")
-            svg = _svg(page, label.width_mm, label.height_mm)
+            regions = _visible_regions(label)
+            left, right = regions[0][0], regions[-1][0] + regions[-1][1]
+            strip = pymupdf.Rect(left * mm, 0, right * mm, page.rect.height)
+            svg = _svg(page, right - left, label.height_mm, strip)
             svg_path = prefix.with_suffix(".svg")
             svg_path.write_text(svg, encoding="utf-8")
             # Limita a memoria para rolos de dimensoes maiores.
             area = label.width_mm * label.height_mm / 25.4 ** 2
             dpi = max(36, min(600, int(math.sqrt(20_000_000 / area))))
             png_path = prefix.with_suffix(".png")
-            page.get_pixmap(dpi=dpi, alpha=True).save(str(png_path))
+            page.get_pixmap(dpi=dpi, alpha=True, clip=strip).save(str(png_path))
             labels = []
             single_blocks = []
-            for column, (x, width) in enumerate(_label_regions(label), 1):
+            for column, (x, width) in enumerate(regions, 1):
                 clip = pymupdf.Rect(x * mm, 0, (x + width) * mm, page.rect.height)
                 single_svg = _svg(page, width, label.height_mm, clip)
                 stem = prefix.with_name(f"{prefix.stem}_e{column}")
@@ -74,8 +77,6 @@ def render_previews(conversion: Conversion, pdf_path: Path, *, warnings=None):
               if profile.calibrated else "Alinhamento físico não medido: a prévia não confirma a posição mecânica da impressora.")
     fidelity = '<div class="fidelity"><strong>' + html.escape(profile.model + " · " + status) + '</strong><p>'
     fidelity += html.escape(f"{dots_per_mm(conversion.labels[0].dpi):g} dots/mm. Células das fontes TSPL com largura fixa; desenho dos glifos substituto. Orientação de leitura: DIRECTION 1.") + '</p>'
-    if any(_lote_guide(label) is not None for label in conversion.labels):
-        fidelity += '<p>A linha vermelha marca X=70 (8,75 mm), referência do lote aprovado. É uma margem de segurança, não uma medição do limite mecânico.</p>'
     problems = warnings if warnings is not None else conversion.warnings
     if problems:
         fidelity += '<ul class="warning">' + ''.join('<li>' + html.escape(item) + '</li>' for item in problems) + '</ul>'

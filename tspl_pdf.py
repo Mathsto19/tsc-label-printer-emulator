@@ -427,6 +427,21 @@ def _label_regions(label: Label) -> list[tuple[float, float]]:
     return [(0, label.width_mm)]
 
 
+def _label_start(label: Label) -> float:
+    # Nas etiquetas grandes o papel começa em X=70 dots (alinhamento conferido na TSC).
+    if label.dpi == 203 and abs(label.width_mm - 103) < .01 and abs(label.height_mm - 40) < .01:
+        return 70 / 8
+    return 0
+
+
+def _visible_regions(label: Label) -> list[tuple[float, float]]:
+    """Etiquetas como aparecem na prévia; o PDF de impressão usa _label_regions."""
+    start = _label_start(label)
+    if start:
+        return [(start, label.width_mm - start)]
+    return _label_regions(label)
+
+
 def _draw_label_stock(c: Canvas, label: Label):
     """Papel e recorte discretos, somente na versao de visualizacao."""
     mm = 72 / 25.4
@@ -436,7 +451,7 @@ def _draw_label_stock(c: Canvas, label: Label):
     c.setStrokeColorRGB(.2, .2, .2)
     c.setFillColorRGB(1, 1, 1)
     c.setLineWidth(stroke)
-    for x, width in _label_regions(label):
+    for x, width in _visible_regions(label):
         radius = min(1, width / 2, label.height_mm / 2) * mm
         c.roundRect(x * mm + inset, inset, width * mm - stroke,
                     label.height_mm * mm - stroke, max(0, radius - inset),
@@ -502,13 +517,6 @@ def _physical_bounds(bounds, label, profile):
     return min(p[0] for p in points), min(p[1] for p in points), max(p[0] for p in points), max(p[1] for p in points)
 
 
-def _lote_guide(label: Label) -> float | None:
-    # Margem de validação tirada do lote aprovado, não um limite mecânico inferido.
-    if label.dpi == 203 and abs(label.width_mm - 103) < .01 and abs(label.height_mm - 40) < .01:
-        return 70 / 8
-    return None
-
-
 def _inspect_label(label, profile, font, page):
     issues = set()
     for name, args, binary in label.commands:
@@ -523,25 +531,12 @@ def _inspect_label(label, profile, font, page):
             if not any(left >= start - .001 and right <= start + width + .001
                        for start, width in _label_regions(label)):
                 issues.add(prefix + ": caixa TSPL atravessa a borda ou o vão entre etiquetas.")
-            guide = _lote_guide(label)
-            if guide is not None and left < guide - .001:
-                issues.add(prefix + ": entra na margem de segurança do lote aprovado (X=70, 8,75 mm); risco de corte na TSC.")
+            start = _label_start(label)
+            if start and left < start - .001:
+                issues.add(prefix + ": começa antes da borda da etiqueta (X=70, 8,75 mm); risco de corte na TSC.")
         except (ValueError, IndexError, TypeError):
             issues.add(f"Página {page}: não foi possível validar os limites de {name}.")
     return issues
-
-
-def _draw_guide(c, label):
-    guide = _lote_guide(label)
-    if guide is None:
-        return
-    mm = 72 / 25.4
-    c.saveState()
-    c.setStrokeColorRGB(.8, .18, .1)
-    c.setLineWidth(.5)
-    c.setDash(2, 2)
-    c.line(guide * mm, 0, guide * mm, label.height_mm * mm)
-    c.restoreState()
 
 
 def render_pdf(conversion: Conversion, output: Path, *, show_stock: bool = True) -> list[str]:
@@ -571,7 +566,7 @@ def render_pdf(conversion: Conversion, output: Path, *, show_stock: bool = True)
         # Cortar conteúdo fora das etiquetas, inclusive no vão de 3 mm.
         # O formato/canto físico é do papel; o TSPL não informa seu raio.
         clip = c.beginPath()
-        for start, width in _label_regions(label):
+        for start, width in (_visible_regions(label) if show_stock else _label_regions(label)):
             end = min(start + width, 108)
             if end > start:
                 clip.rect(start * 72 / 25.4, 0, (end - start) * 72 / 25.4, h_pt)
@@ -617,8 +612,6 @@ def render_pdf(conversion: Conversion, output: Path, *, show_stock: bool = True)
             except Exception as e:
                 errors.add(f"{name} falhou: {type(e).__name__}: {str(e)[:100]}")
         c.restoreState()
-        if show_stock:
-            _draw_guide(c, label)
         c.showPage()
     c.save()
     return sorted(errors)
